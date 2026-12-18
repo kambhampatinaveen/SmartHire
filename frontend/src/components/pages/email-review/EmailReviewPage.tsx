@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LiquidGlassCard } from "@/components/common/LiquidGlassCard";
 import { LoadingState } from "@/components/common/LoadingState";
+import { OpenInGmailButton } from "@/components/common/OpenInGmailButton";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -27,7 +28,10 @@ import {
   useRejectEmailDetection,
   useSyncInbox,
 } from "@/hooks/use-email-reviews";
+import { useConnectedGmailEmail } from "@/hooks/use-settings";
 import { formatDateTime } from "@/lib/format";
+import { buildGmailMessageUrl, openGmailUrl } from "@/lib/gmail";
+import { cn } from "@/lib/utils";
 import type { EditDetectionFormValues } from "@/schemas/email-review";
 import type { EmailDetection } from "@/types";
 import { EditDetectionDialog } from "./EditDetectionDialog";
@@ -57,6 +61,7 @@ export function EmailReviewPage() {
   const editMutation = useEditEmailDetection();
   const rejectMutation = useRejectEmailDetection();
   const syncMutation = useSyncInbox();
+  const connectedGmailEmail = useConnectedGmailEmail();
 
   const [editingDetection, setEditingDetection] = useState<EmailDetection | null>(null);
 
@@ -73,8 +78,21 @@ export function EmailReviewPage() {
 
   const renderCard = (item: EmailDetection) => {
     const isPending = item.decision === "pending";
+    const gmailUrl = buildGmailMessageUrl({
+      rfc822MessageId: item.rfc822MessageId,
+      threadId: item.gmailThreadId,
+      threadVerified: item.gmailThreadVerified,
+      connectedEmail: connectedGmailEmail,
+    });
     return (
-      <LiquidGlassCard key={item.id} className="p-5 sm:p-6">
+      <LiquidGlassCard
+        key={item.id}
+        onClick={gmailUrl ? () => openGmailUrl(gmailUrl) : undefined}
+        className={cn(
+          "p-5 sm:p-6",
+          gmailUrl && "cursor-pointer transition-colors hover:border-[#3D81E3]/45 hover:bg-white/[0.04]",
+        )}
+      >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -87,7 +105,15 @@ export function EmailReviewPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+            <OpenInGmailButton
+              rfc822MessageId={item.rfc822MessageId}
+              threadId={item.gmailThreadId}
+              threadVerified={item.gmailThreadVerified}
+              connectedEmail={connectedGmailEmail}
+              label={`Open ${item.company} email in Gmail`}
+              compact
+            />
             <ConfidenceBadge score={item.confidenceScore} />
             {!isPending ? (
               <Badge
@@ -126,12 +152,18 @@ export function EmailReviewPage() {
             </div>
 
             {isPending ? (
-              <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="flex flex-wrap items-center gap-2"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <Button
                   type="button"
                   size="sm"
                   className="bg-[#3D81E3] text-white hover:bg-[#3D81E3]/90"
-                  onClick={() => confirmMutation.mutate(item.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    confirmMutation.mutate(item.id);
+                  }}
                   disabled={confirmMutation.isPending || rejectMutation.isPending}
                 >
                   <Check className="mr-1.5 size-3.5" aria-hidden="true" />
@@ -142,7 +174,10 @@ export function EmailReviewPage() {
                   variant="outline"
                   size="sm"
                   className="border-white/15 bg-white/[0.03] text-white hover:bg-white/10"
-                  onClick={() => setEditingDetection(item)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setEditingDetection(item);
+                  }}
                   disabled={confirmMutation.isPending || rejectMutation.isPending}
                 >
                   <Pencil className="mr-1.5 size-3.5" aria-hidden="true" />
@@ -153,7 +188,10 @@ export function EmailReviewPage() {
                   variant="ghost"
                   size="sm"
                   className="text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
-                  onClick={() => rejectMutation.mutate(item.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    rejectMutation.mutate(item.id);
+                  }}
                   disabled={confirmMutation.isPending || rejectMutation.isPending}
                 >
                   <X className="mr-1.5 size-3.5" aria-hidden="true" />
@@ -167,7 +205,12 @@ export function EmailReviewPage() {
                 size="sm"
                 className="border-white/15 bg-white/[0.03] text-white hover:bg-white/10"
               >
-                <Link to={`/applications/${item.applicationId}`}>View Application</Link>
+                <Link
+                  to={`/applications/${item.applicationId}`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  View Application
+                </Link>
               </Button>
             ) : null}
           </div>
@@ -222,9 +265,13 @@ export function EmailReviewPage() {
         />
       ) : (
         <Tabs defaultValue="pending" className="space-y-4">
-          <TabsList className="border border-white/10 bg-white/[0.03]">
-            <TabsTrigger value="pending">Pending Review ({pending.length})</TabsTrigger>
-            <TabsTrigger value="reviewed">History ({reviewed.length})</TabsTrigger>
+          <TabsList className="h-auto w-fit max-w-full flex-wrap justify-start gap-1 border border-white/10 bg-white/[0.03] p-1">
+            <TabsTrigger className="flex-none px-3 py-1.5 text-xs sm:text-sm" value="pending">
+              Pending Review ({pending.length})
+            </TabsTrigger>
+            <TabsTrigger className="flex-none px-3 py-1.5 text-xs sm:text-sm" value="reviewed">
+              History ({reviewed.length})
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="pending" className="space-y-4">

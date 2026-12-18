@@ -10,6 +10,7 @@ from app.models.activity import ActivityLog
 from app.models.application import Application, ApplicationTimelineEvent
 from app.models.email import EmailDetection
 from app.models.user import User
+from app.services.notification_service import create_notification
 from app.schemas.application import (
     ApplicationCreate,
     ApplicationOut,
@@ -24,6 +25,11 @@ def _to_application_out(app: Application) -> ApplicationOut:
         TimelineEventOut.model_validate(ev)
         for ev in sorted(app.timeline_events, key=lambda e: e.occurred_at, reverse=True)
     ]
+    sorted_confirmed = sorted(
+        [e for e in app.email_detections if e.decision in ("confirmed", "edited")],
+        key=lambda e: e.received_at,
+        reverse=True,
+    )
     related_emails = [
         RelatedEmailOut(
             id=ed.id,
@@ -34,13 +40,17 @@ def _to_application_out(app: Application) -> ApplicationOut:
             received_at=ed.received_at,
             detected_status=ed.detected_status,  # type: ignore[arg-type]
             confidence_score=ed.confidence_score,
+            gmail_message_id=ed.gmail_message_id,
+            gmail_thread_id=ed.gmail_thread_id,
+            rfc822_message_id=ed.rfc822_message_id,
+            gmail_thread_verified=ed.gmail_thread_verified,
         )
-        for ed in sorted(
-            [e for e in app.email_detections if e.decision in ("confirmed", "edited")],
-            key=lambda e: e.received_at,
-            reverse=True,
-        )
+        for ed in sorted_confirmed
     ]
+    latest_msg_id = app.gmail_message_id or (sorted_confirmed[0].gmail_message_id if sorted_confirmed else None)
+    latest_thread_id = app.gmail_thread_id or (sorted_confirmed[0].gmail_thread_id if sorted_confirmed else None)
+    latest_rfc822_id = app.rfc822_message_id or (sorted_confirmed[0].rfc822_message_id if sorted_confirmed else None)
+    latest_verified = app.gmail_thread_verified or (sorted_confirmed[0].gmail_thread_verified if sorted_confirmed else False)
     return ApplicationOut(
         id=app.id,
         company=app.company,
@@ -48,12 +58,17 @@ def _to_application_out(app: Application) -> ApplicationOut:
         location=app.location,
         work_mode=app.work_mode,
         status=app.status,  # type: ignore[arg-type]
+        source=app.source,
         applied_date=app.applied_date,
         updated_at=app.updated_at,
         salary_range=app.salary_range,
         job_url=app.job_url,
         recruiter_name=app.recruiter_name,
         recruiter_email=app.recruiter_email,
+        gmail_message_id=latest_msg_id,
+        gmail_thread_id=latest_thread_id,
+        rfc822_message_id=latest_rfc822_id,
+        gmail_thread_verified=latest_verified,
         notes=app.notes,
         timeline=timeline,
         related_emails=related_emails,
@@ -211,6 +226,15 @@ async def update_application(
                 type="status_change",
                 timestamp=now,
             )
+        )
+        await create_notification(
+            db=db,
+            user_id=user.id,
+            title=f"{app.company}: moved to {new_status}",
+            message=f"{app.role} status changed from {previous_status} to {new_status}.",
+            category="system",
+            link_to=f"/applications/{app.id}",
+            commit=False,
         )
 
     await db.commit()

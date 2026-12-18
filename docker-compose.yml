@@ -1,3 +1,39 @@
+x-backend-env: &backend-env
+  APP_NAME: ${APP_NAME:-SmartHire API}
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  API_V1_PREFIX: ${API_V1_PREFIX:-/api/v1}
+  FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+  CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost","http://localhost:80","http://localhost:5173"]}
+  DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://${POSTGRES_USER:-smarthire}:${POSTGRES_PASSWORD:-change_me_pg}@postgres:5432/${POSTGRES_DB:-smarthire}}
+  DATABASE_SSL_ROOT_CERT: ${DATABASE_SSL_ROOT_CERT:-}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
+  CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+  JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+  JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+  SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-smarthire_session}
+  OAUTH_STATE_COOKIE_NAME: ${OAUTH_STATE_COOKIE_NAME:-smarthire_oauth_state}
+  GMAIL_OAUTH_STATE_COOKIE_NAME: ${GMAIL_OAUTH_STATE_COOKIE_NAME:-smarthire_gmail_oauth_state}
+  TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  GOOGLE_AUTH_REDIRECT_URI: ${GOOGLE_AUTH_REDIRECT_URI:-http://localhost/api/v1/auth/google/callback}
+  GMAIL_REDIRECT_URI: ${GMAIL_REDIRECT_URI:-http://localhost/api/gmail/callback}
+  GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost/api/gmail/callback}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+  GROQ_FALLBACK_MODEL: ${GROQ_FALLBACK_MODEL:-openai/gpt-oss-20b}
+  AI_CONFIDENCE_THRESHOLD: ${AI_CONFIDENCE_THRESHOLD:-0.80}
+  GROQ_RPM_LIMIT: ${GROQ_RPM_LIMIT:-25}
+  GROQ_TPM_LIMIT: ${GROQ_TPM_LIMIT:-7000}
+  GROQ_DAILY_CALL_LIMIT: ${GROQ_DAILY_CALL_LIMIT:-90}
+  GROQ_DAILY_TOKEN_LIMIT: ${GROQ_DAILY_TOKEN_LIMIT:-250000}
+  GROQ_MAX_EMAIL_CHARS: ${GROQ_MAX_EMAIL_CHARS:-1200}
+  GROQ_BATCH_SIZE: ${GROQ_BATCH_SIZE:-5}
+  GROQ_MAX_CONCURRENCY: ${GROQ_MAX_CONCURRENCY:-1}
+  GROQ_LIVE_PRIORITY_RESERVE_REQUESTS: ${GROQ_LIVE_PRIORITY_RESERVE_REQUESTS:-10}
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -5,32 +41,140 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-smarthire}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smarthire_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_pg}
       POSTGRES_DB: ${POSTGRES_DB:-smarthire}
-    ports:
-      - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - smarthire_pgdata:/var/lib/postgresql/data
+    networks:
+      - smarthire_net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smarthire} -d ${POSTGRES_DB:-smarthire}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-smarthire} -d $${POSTGRES_DB:-smarthire}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
+      start_period: 10s
 
   redis:
     image: redis:7-alpine
     container_name: smarthire-redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - smarthire_redisdata:/data
+    networks:
+      - smarthire_net
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: smarthire-backend
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "true"
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - smarthire_net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
       retries: 10
+      start_period: 15s
+
+  celery-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: smarthire-celery-worker
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "false"
+    command: ["celery", "-A", "app.celery_app", "worker", "--loglevel=info", "--concurrency=2"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - smarthire_net
+
+  celery-beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: smarthire-celery-beat
+    restart: unless-stopped
+    deploy:
+      replicas: 1
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "false"
+    command:
+      [
+        "celery",
+        "-A",
+        "app.celery_app",
+        "beat",
+        "--loglevel=info",
+        "--schedule=/app/celerybeat/celerybeat-schedule",
+      ]
+    volumes:
+      - smarthire_celerybeat_data:/app/celerybeat
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - smarthire_net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+        VITE_WS_BASE_URL: ${VITE_WS_BASE_URL:-/api/v1}
+    container_name: smarthire-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - smarthire_net
 
 volumes:
   smarthire_pgdata:
   smarthire_redisdata:
+  smarthire_celerybeat_data:
+
+networks:
+  smarthire_net:
+    driver: bridge

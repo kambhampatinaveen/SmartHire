@@ -75,7 +75,7 @@ export function PublicNavbar({ showLandingLinks = false }: PublicNavbarProps) {
           type="button"
           variant="ghost"
           size="icon"
-          className="text-white hover:bg-white/10 md:hidden"
+          className="min-h-[44px] min-w-[44px] text-white hover:bg-white/10 md:hidden"
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
           aria-expanded={mobileOpen}

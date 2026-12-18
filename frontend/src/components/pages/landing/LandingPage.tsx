@@ -228,9 +228,9 @@ export function LandingPage() {
                 </div>
 
                 {/* Window Body: Sidebar + Application List + Detail Panel */}
-                <div className="mt-4 grid gap-4 lg:grid-cols-12">
+                <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-12">
                   {/* Mock Sidebar */}
-                  <div className="hidden rounded-xl border border-white/10 bg-white/[0.02] p-3 lg:col-span-3 lg:block">
+                  <div className="hidden min-w-0 rounded-xl border border-white/10 bg-white/[0.02] p-3 lg:col-span-3 lg:block">
                     <div className="space-y-1 text-xs">
                       {[
                         { icon: LayoutDashboard, label: "Dashboard", active: false },
@@ -259,7 +259,7 @@ export function LandingPage() {
                   </div>
 
                   {/* Mock Application List */}
-                  <div className="space-y-2 lg:col-span-5">
+                  <div className="min-w-0 space-y-2 lg:col-span-5">
                     <div className="flex items-center justify-between px-1 pb-1">
                       <p className="text-xs font-semibold uppercase tracking-wider text-white/60">
                         Applications (Sample)
@@ -273,14 +273,14 @@ export function LandingPage() {
                           key={item.id}
                           type="button"
                           onClick={() => setSelectedId(item.id)}
-                          className={`w-full rounded-xl border p-3 text-left transition-colors ${
+                          className={`w-full min-w-0 rounded-xl border p-3 text-left transition-colors ${
                             active
                               ? "border-[#3D81E3]/60 bg-[#3D81E3]/15"
                               : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-semibold text-white">
                                 {item.company}
                               </p>
@@ -294,7 +294,7 @@ export function LandingPage() {
                   </div>
 
                   {/* Mock Detail Panel + AI Summary Card */}
-                  <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 lg:col-span-4">
+                  <div className="min-w-0 rounded-xl border border-white/10 bg-white/[0.02] p-4 lg:col-span-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="text-xs text-white/60">{selectedApp.updatedLabel}</p>

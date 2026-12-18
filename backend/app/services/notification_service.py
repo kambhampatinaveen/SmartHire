@@ -69,7 +69,13 @@ async def create_notification(
     message: str,
     category: str = "system",
     link_to: str | None = None,
+    gmail_account_email: str | None = None,
+    gmail_message_id: str | None = None,
+    gmail_thread_id: str | None = None,
+    rfc822_message_id: str | None = None,
+    gmail_thread_verified: bool = False,
     commit: bool = True,
+    publish: bool = True,
 ) -> NotificationOut:
     item = Notification(
         user_id=user_id,
@@ -78,6 +84,11 @@ async def create_notification(
         category=category,
         read=False,
         link_to=link_to,
+        gmail_account_email=gmail_account_email,
+        gmail_message_id=gmail_message_id,
+        gmail_thread_id=gmail_thread_id,
+        rfc822_message_id=rfc822_message_id,
+        gmail_thread_verified=gmail_thread_verified,
     )
     db.add(item)
     if commit:
@@ -87,5 +98,14 @@ async def create_notification(
         await db.flush()
 
     out = NotificationOut.model_validate(item)
-    await publish_notification_event(user_id, out.model_dump(by_alias=True, mode="json"))
+    if commit and publish:
+        await publish_notification_event(user_id, out.model_dump(by_alias=True, mode="json"))
+    elif publish and not commit:
+        await publish_notification_event(user_id, out.model_dump(by_alias=True, mode="json"))
     return out
+
+
+async def publish_notifications(events: list[tuple[UUID, NotificationOut]]) -> None:
+    """Publish committed notifications over WebSocket/Redis without pre-commit race."""
+    for user_id, out in events:
+        await publish_notification_event(user_id, out.model_dump(by_alias=True, mode="json"))

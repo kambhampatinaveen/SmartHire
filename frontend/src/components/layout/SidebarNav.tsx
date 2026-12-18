@@ -1,6 +1,7 @@
 import {
   Bell,
   Briefcase,
+  BriefcaseBusiness,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -16,6 +17,7 @@ import { BrandLogo } from "./BrandLogo";
 export const APP_NAV_ITEMS = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/applications", label: "Applications", icon: Briefcase },
+  { to: "/job-openings", label: "Job Openings", icon: BriefcaseBusiness },
   { to: "/interviews", label: "Interviews", icon: CalendarDays },
   { to: "/email-review", label: "Email Review", icon: MailCheck },
   { to: "/notifications", label: "Notifications", icon: Bell },

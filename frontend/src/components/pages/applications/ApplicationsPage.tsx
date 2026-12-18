@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LiquidGlassCard } from "@/components/common/LiquidGlassCard";
 import { LoadingState } from "@/components/common/LoadingState";
+import { OpenInGmailButton } from "@/components/common/OpenInGmailButton";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -49,7 +50,10 @@ import {
   useDeleteApplication,
   useUpdateApplication,
 } from "@/hooks/use-applications";
+import { useConnectedGmailEmail } from "@/hooks/use-settings";
 import { formatDate } from "@/lib/format";
+import { buildGmailMessageUrl, openGmailUrl } from "@/lib/gmail";
+import { cn } from "@/lib/utils";
 import type { ApplicationFormValues } from "@/schemas/application";
 import type { ApplicationSortField, SortDirection } from "@/services/applications.service";
 import { APPLICATION_STATUSES, type Application, type ApplicationStatus } from "@/types";
@@ -95,6 +99,7 @@ export function ApplicationsPage() {
   const createMutation = useCreateApplication();
   const updateMutation = useUpdateApplication();
   const deleteMutation = useDeleteApplication();
+  const connectedGmailEmail = useConnectedGmailEmail();
 
   const toggleSort = (field: ApplicationSortField) => {
     if (sortBy === field) {
@@ -228,7 +233,7 @@ export function ApplicationsPage() {
               onValueChange={(val) => setStatusFilter(val as ApplicationStatus | "All")}
             >
               <SelectTrigger
-                className="w-[180px] border-white/10 bg-white/[0.03] text-white"
+                className="min-h-[44px] w-full border-white/10 bg-white/[0.03] text-white sm:min-h-9 sm:w-[180px]"
                 aria-label="Filter by status"
               >
                 <SelectValue placeholder="Filter status" />
@@ -252,7 +257,7 @@ export function ApplicationsPage() {
               }}
             >
               <SelectTrigger
-                className="w-[190px] border-white/10 bg-white/[0.03] text-white"
+                className="min-h-[44px] w-full border-white/10 bg-white/[0.03] text-white sm:min-h-9 sm:w-[190px]"
                 aria-label="Sort applications"
               >
                 <SelectValue placeholder="Sort by" />
@@ -325,8 +330,110 @@ export function ApplicationsPage() {
           />
         )
       ) : viewMode === "table" ? (
-        <LiquidGlassCard className="overflow-hidden">
-          <Table>
+        <>
+          {/* Mobile Stacked Cards (< md) */}
+          <div className="space-y-3 md:hidden">
+            {applications.map((app) => {
+              const gmailUrl = buildGmailMessageUrl({
+                rfc822MessageId: app.rfc822MessageId,
+                threadId: app.gmailThreadId,
+                threadVerified: app.gmailThreadVerified,
+                connectedEmail: connectedGmailEmail,
+              });
+              return (
+                <LiquidGlassCard
+                  key={app.id}
+                  onClick={() => setSelectedAppId(app.id)}
+                  className="cursor-pointer space-y-3 p-4 transition-colors hover:border-[#3D81E3]/45"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-base font-semibold text-white">
+                          {app.company}
+                        </p>
+                        {app.source === "gmail" ? (
+                          <span className="rounded-full border border-[#00d2ff]/35 bg-[#00d2ff]/10 px-2 py-0.5 text-[10px] font-medium text-[#A4F4FD]">
+                            Gmail
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 text-sm text-white/80">{app.role}</p>
+                    </div>
+                    <StatusBadge status={app.status} />
+                  </div>
+
+                  <p className="text-xs text-white/55">
+                    {app.location} · {app.workMode} · Applied {formatDate(app.appliedDate)}
+                  </p>
+
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      {gmailUrl ? (
+                        <OpenInGmailButton
+                          rfc822MessageId={app.rfc822MessageId}
+                          threadId={app.gmailThreadId}
+                          threadVerified={app.gmailThreadVerified}
+                          connectedEmail={connectedGmailEmail}
+                          label={`Open ${app.company} email in Gmail`}
+                          compact
+                          className="min-h-[44px] px-3"
+                        />
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-[44px] border-white/15 bg-white/[0.03] px-3 text-xs text-white hover:bg-white/10"
+                        onClick={() => setSelectedAppId(app.id)}
+                      >
+                        <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
+                        Details
+                      </Button>
+                    </div>
+
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="min-h-[44px] min-w-[44px] text-white/70 hover:bg-white/10 hover:text-white"
+                          aria-label={`Actions for ${app.company} ${app.role}`}
+                        >
+                          <MoreHorizontal className="size-4" aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        className="border-white/10 bg-[#14161b] text-white"
+                      >
+                        <DropdownMenuItem onSelect={() => handleOpenEdit(app)}>
+                          <Pencil className="mr-2 size-4" aria-hidden="true" />
+                          Edit
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator className="bg-white/10" />
+                        <DropdownMenuItem
+                          onSelect={() => setDeletingApp(app)}
+                          className="text-rose-400"
+                        >
+                          <Trash2 className="mr-2 size-4" aria-hidden="true" />
+                          Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </LiquidGlassCard>
+              );
+            })}
+          </div>
+
+          {/* Desktop / Tablet Table (md+) */}
+          <LiquidGlassCard className="hidden overflow-hidden md:block">
+            <Table>
             <TableHeader>
               <TableRow className="border-white/10 hover:bg-transparent">
                 <TableHead className="text-white/70">
@@ -372,7 +479,16 @@ export function ApplicationsPage() {
                   onClick={() => setSelectedAppId(app.id)}
                   className="cursor-pointer border-white/10 transition-colors hover:bg-white/[0.04]"
                 >
-                  <TableCell className="font-semibold text-white">{app.company}</TableCell>
+                  <TableCell className="font-semibold text-white">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{app.company}</span>
+                      {app.source === "gmail" ? (
+                        <span className="rounded-full border border-[#00d2ff]/35 bg-[#00d2ff]/10 px-2 py-0.5 text-[10px] font-medium text-[#A4F4FD]">
+                          Gmail
+                        </span>
+                      ) : null}
+                    </div>
+                  </TableCell>
                   <TableCell>
                     <span className="block text-sm text-white/90">{app.role}</span>
                     <span className="text-xs text-white/50 md:hidden">
@@ -392,53 +508,67 @@ export function ApplicationsPage() {
                     className="text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="text-white/70 hover:bg-white/10 hover:text-white"
-                          aria-label={`Actions for ${app.company} ${app.role}`}
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <OpenInGmailButton
+                        rfc822MessageId={app.rfc822MessageId}
+                        threadId={app.gmailThreadId}
+                        threadVerified={app.gmailThreadVerified}
+                        connectedEmail={connectedGmailEmail}
+                        label={`Open ${app.company} email in Gmail`}
+                        compact
+                      />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="text-white/70 hover:bg-white/10 hover:text-white"
+                            aria-label={`Actions for ${app.company} ${app.role}`}
+                          >
+                            <MoreHorizontal className="size-4" aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          className="border-white/10 bg-[#14161b] text-white"
                         >
-                          <MoreHorizontal className="size-4" aria-hidden="true" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        className="border-white/10 bg-[#14161b] text-white"
-                      >
-                        <DropdownMenuItem onSelect={() => setSelectedAppId(app.id)}>
-                          <Eye className="mr-2 size-4" aria-hidden="true" />
-                          Open side panel
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => handleOpenEdit(app)}>
-                          <Pencil className="mr-2 size-4" aria-hidden="true" />
-                          Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator className="bg-white/10" />
-                        <DropdownMenuItem
-                          onSelect={() => setDeletingApp(app)}
-                          className="text-rose-400"
-                        >
-                          <Trash2 className="mr-2 size-4" aria-hidden="true" />
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                          <DropdownMenuItem onSelect={() => setSelectedAppId(app.id)}>
+                            <Eye className="mr-2 size-4" aria-hidden="true" />
+                            Open side panel
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleOpenEdit(app)}>
+                            <Pencil className="mr-2 size-4" aria-hidden="true" />
+                            Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator className="bg-white/10" />
+                          <DropdownMenuItem
+                            onSelect={() => setDeletingApp(app)}
+                            className="text-rose-400"
+                          >
+                            <Trash2 className="mr-2 size-4" aria-hidden="true" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </LiquidGlassCard>
+        </>
       ) : (
         /* Kanban View */
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <div className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:pb-0 xl:grid-cols-5">
           {APPLICATION_STATUSES.map((colStatus) => {
             const columnApps = applications.filter((a) => a.status === colStatus);
             return (
-              <LiquidGlassCard key={colStatus} className="flex flex-col p-3.5">
+              <LiquidGlassCard
+                key={colStatus}
+                className="flex w-[82vw] max-w-[320px] shrink-0 snap-start flex-col p-3.5 md:w-auto md:max-w-none md:shrink"
+              >
                 <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
                   <StatusBadge status={colStatus} />
                   <span className="text-xs font-semibold text-white/60">
@@ -452,53 +582,91 @@ export function ApplicationsPage() {
                       No roles in {colStatus}
                     </p>
                   ) : (
-                    columnApps.map((app) => (
-                      <div
-                        key={app.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => setSelectedAppId(app.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setSelectedAppId(app.id);
-                          }
-                        }}
-                        className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-left transition-colors hover:border-[#3D81E3]/50 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D81E3]"
-                      >
-                        <p className="text-sm font-semibold text-white">{app.company}</p>
-                        <p className="mt-0.5 line-clamp-2 text-xs text-white/70">{app.role}</p>
-                        <p className="mt-2 text-[11px] text-white/50">
-                          {app.location} · {formatDate(app.appliedDate)}
-                        </p>
-
+                    columnApps.map((app) => {
+                      const gmailUrl = buildGmailMessageUrl({
+                        rfc822MessageId: app.rfc822MessageId,
+                        threadId: app.gmailThreadId,
+                        threadVerified: app.gmailThreadVerified,
+                        connectedEmail: connectedGmailEmail,
+                      });
+                      return (
                         <div
-                          className="mt-3 pt-2 border-t border-white/10"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Select
-                            value={app.status}
-                            onValueChange={(next) =>
-                              void handleQuickMoveStatus(app.id, next as ApplicationStatus)
+                          key={app.id}
+                          onClick={() => {
+                            if (gmailUrl) {
+                              openGmailUrl(gmailUrl);
+                            } else {
+                              setSelectedAppId(app.id);
                             }
+                          }}
+                          className={cn(
+                            "cursor-pointer rounded-xl border border-white/10 bg-white/[0.03] p-3 text-left transition-colors hover:border-[#3D81E3]/50 hover:bg-white/[0.06]",
+                          )}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-sm font-semibold text-white">{app.company}</p>
+                            {app.source === "gmail" ? (
+                              <span className="shrink-0 rounded-full border border-[#00d2ff]/35 bg-[#00d2ff]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#A4F4FD]">
+                                Gmail
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-white/70">{app.role}</p>
+                          <p className="mt-2 text-[11px] text-white/50">
+                            {app.location} · {formatDate(app.appliedDate)}
+                          </p>
+
+                          <div
+                            className="mt-3 space-y-2 border-t border-white/10 pt-2"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <SelectTrigger
-                              className="h-7 border-white/10 bg-black/30 text-[11px] text-white/80"
-                              aria-label={`Move ${app.company} status`}
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <OpenInGmailButton
+                                rfc822MessageId={app.rfc822MessageId}
+                                threadId={app.gmailThreadId}
+                                threadVerified={app.gmailThreadVerified}
+                                connectedEmail={connectedGmailEmail}
+                                label={`Open ${app.company} email in Gmail`}
+                                compact
+                              />
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-[11px] text-white/70 hover:bg-white/10 hover:text-white"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedAppId(app.id);
+                                }}
+                              >
+                                <Eye className="mr-1 size-3" aria-hidden="true" />
+                                Details
+                              </Button>
+                            </div>
+                            <Select
+                              value={app.status}
+                              onValueChange={(next) =>
+                                void handleQuickMoveStatus(app.id, next as ApplicationStatus)
+                              }
                             >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent className="border-white/10 bg-[#14161b] text-white">
-                              {APPLICATION_STATUSES.map((st) => (
-                                <SelectItem key={st} value={st} className="text-xs">
-                                  {st}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                              <SelectTrigger
+                                className="h-7 border-white/10 bg-black/30 text-[11px] text-white/80"
+                                aria-label={`Move ${app.company} status`}
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent className="border-white/10 bg-[#14161b] text-white">
+                                {APPLICATION_STATUSES.map((st) => (
+                                  <SelectItem key={st} value={st} className="text-xs">
+                                    {st}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
                         </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </LiquidGlassCard>

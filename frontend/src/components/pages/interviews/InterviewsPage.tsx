@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LiquidGlassCard } from "@/components/common/LiquidGlassCard";
 import { LoadingState } from "@/components/common/LoadingState";
+import { OpenInGmailButton } from "@/components/common/OpenInGmailButton";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,8 +43,11 @@ import {
   useInterviews,
   useMarkInterviewCompleted,
 } from "@/hooks/use-interviews";
+import { useConnectedGmailEmail } from "@/hooks/use-settings";
 import { buildGoogleCalendarUrl } from "@/lib/calendar";
 import { formatDateTime } from "@/lib/format";
+import { buildGmailMessageUrl, openGmailUrl } from "@/lib/gmail";
+import { cn } from "@/lib/utils";
 import type { Interview } from "@/types";
 
 export function InterviewsPage() {
@@ -51,6 +55,7 @@ export function InterviewsPage() {
   const { data: applications = [] } = useApplications();
   const createMutation = useCreateInterview();
   const completeMutation = useMarkInterviewCompleted();
+  const connectedGmailEmail = useConnectedGmailEmail();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [applicationId, setApplicationId] = useState("");
@@ -100,107 +105,145 @@ export function InterviewsPage() {
     }
   };
 
-  const renderInterviewCard = (interview: Interview, isUpcoming: boolean) => (
-    <LiquidGlassCard key={interview.id} className="p-5 sm:p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold text-white">
-              <Link
-                to={`/applications/${interview.applicationId}`}
-                className="hover:text-[#A4F4FD] hover:underline"
+  const renderInterviewCard = (interview: Interview, isUpcoming: boolean) => {
+    const gmailUrl = buildGmailMessageUrl({
+      rfc822MessageId: interview.rfc822MessageId,
+      threadId: interview.gmailThreadId,
+      threadVerified: interview.gmailThreadVerified,
+      connectedEmail: connectedGmailEmail,
+    });
+    return (
+      <LiquidGlassCard
+        key={interview.id}
+        onClick={gmailUrl ? () => openGmailUrl(gmailUrl) : undefined}
+        className={cn(
+          "p-5 sm:p-6",
+          gmailUrl && "cursor-pointer transition-colors hover:border-[#3D81E3]/45 hover:bg-white/[0.04]",
+        )}
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-white">
+                <Link
+                  to={`/applications/${interview.applicationId}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="hover:text-[#A4F4FD] hover:underline"
+                >
+                  {interview.company}
+                </Link>
+              </h2>
+              <Badge
+                variant="outline"
+                className={
+                  isUpcoming
+                    ? "border-[#00d2ff]/40 bg-[#00d2ff]/15 text-[#A4F4FD]"
+                    : "border-white/15 bg-white/5 text-white/70"
+                }
               >
-                {interview.company}
-              </Link>
-            </h2>
-            <Badge
-              variant="outline"
-              className={
-                isUpcoming
-                  ? "border-[#00d2ff]/40 bg-[#00d2ff]/15 text-[#A4F4FD]"
-                  : "border-white/15 bg-white/5 text-white/70"
-              }
-            >
-              {interview.round}
-            </Badge>
+                {interview.round}
+              </Badge>
+            </div>
+            <p className="text-sm text-white/60">{interview.role}</p>
           </div>
-          <p className="text-sm text-white/60">{interview.role}</p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="border-white/15 bg-white/[0.03] text-white hover:bg-white/10"
-          >
-            <a href={buildGoogleCalendarUrl(interview)} target="_blank" rel="noreferrer">
-              <CalendarPlus className="mr-1.5 size-4" aria-hidden="true" />
-              Add to Google Calendar
-            </a>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+            <OpenInGmailButton
+              rfc822MessageId={interview.rfc822MessageId}
+              threadId={interview.gmailThreadId}
+              threadVerified={interview.gmailThreadVerified}
+              connectedEmail={connectedGmailEmail}
+              label={`Open ${interview.company} interview email in Gmail`}
+              compact
+            />
 
-          {isUpcoming ? (
             <Button
-              type="button"
+              asChild
+              variant="outline"
               size="sm"
-              className="bg-[#3D81E3] text-white hover:bg-[#3D81E3]/90"
-              disabled={completeMutation.isPending}
-              onClick={() => completeMutation.mutate(interview.id)}
+              className="border-white/15 bg-white/[0.03] text-white hover:bg-white/10"
             >
-              <Check className="mr-1.5 size-4" aria-hidden="true" />
-              Mark completed
+              <a
+                href={buildGoogleCalendarUrl(interview)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <CalendarPlus className="mr-1.5 size-4" aria-hidden="true" />
+                Add to Google Calendar
+              </a>
             </Button>
-          ) : null}
-        </div>
-      </div>
 
-      <div className="mt-4 space-y-3 text-sm">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-white/60">
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#A4F4FD]">
-            <Clock className="size-4 text-[#00d2ff]" aria-hidden="true" />
-            {formatDateTime(interview.scheduledAt)} ({interview.durationMinutes} min)
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Video className="size-4" aria-hidden="true" />
-            {interview.format} · {interview.locationOrPlatform}
-          </span>
-          {interview.interviewer ? (
-            <span className="inline-flex items-center gap-1.5">
-              <UserCheck className="size-4" aria-hidden="true" />
-              {interview.interviewer}
+            {isUpcoming ? (
+              <Button
+                type="button"
+                size="sm"
+                className="bg-[#3D81E3] text-white hover:bg-[#3D81E3]/90"
+                disabled={completeMutation.isPending}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  completeMutation.mutate(interview.id);
+                }}
+              >
+                <Check className="mr-1.5 size-4" aria-hidden="true" />
+                Mark completed
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-3 text-sm">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-white/60">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#A4F4FD]">
+              <Clock className="size-4 text-[#00d2ff]" aria-hidden="true" />
+              {formatDateTime(interview.scheduledAt)} ({interview.durationMinutes} min)
             </span>
-          ) : null}
-        </div>
+            <span className="inline-flex items-center gap-1.5">
+              <Video className="size-4" aria-hidden="true" />
+              {interview.format} · {interview.locationOrPlatform}
+            </span>
+            {interview.interviewer ? (
+              <span className="inline-flex items-center gap-1.5">
+                <UserCheck className="size-4" aria-hidden="true" />
+                {interview.interviewer}
+              </span>
+            ) : null}
+          </div>
 
-        {interview.notes ? (
-          <p className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-2.5 text-sm text-white/70">
-            {interview.notes}
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
-          {interview.meetingLink ? (
-            <a
-              href={interview.meetingLink}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-[#00d2ff] hover:underline"
-            >
-              Join meeting link
-              <ExternalLink className="size-3.5" aria-hidden="true" />
-            </a>
+          {interview.notes ? (
+            <p className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-2.5 text-sm text-white/70">
+              {interview.notes}
+            </p>
           ) : null}
-          <Link
-            to={`/applications/${interview.applicationId}`}
-            className="font-medium text-[#A4F4FD] hover:underline"
+
+          <div
+            className="flex flex-wrap items-center gap-4 pt-1 text-xs"
+            onClick={(e) => e.stopPropagation()}
           >
-            View application details
-          </Link>
+            {interview.meetingLink ? (
+              <a
+                href={interview.meetingLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 font-medium text-[#00d2ff] hover:underline"
+              >
+                Join meeting link
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+              </a>
+            ) : null}
+            <Link
+              to={`/applications/${interview.applicationId}`}
+              onClick={(e) => e.stopPropagation()}
+              className="font-medium text-[#A4F4FD] hover:underline"
+            >
+              View application details
+            </Link>
+          </div>
         </div>
-      </div>
-    </LiquidGlassCard>
-  );
+      </LiquidGlassCard>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -229,9 +272,13 @@ export function InterviewsPage() {
         />
       ) : (
         <Tabs defaultValue="upcoming" className="space-y-4">
-          <TabsList className="border border-white/10 bg-white/[0.03]">
-            <TabsTrigger value="upcoming">Upcoming ({data.upcoming.length})</TabsTrigger>
-            <TabsTrigger value="past">Past ({data.past.length})</TabsTrigger>
+          <TabsList className="h-auto w-fit max-w-full flex-wrap justify-start gap-1 border border-white/10 bg-white/[0.03] p-1">
+            <TabsTrigger className="flex-none px-3 py-1.5 text-xs sm:text-sm" value="upcoming">
+              Upcoming ({data.upcoming.length})
+            </TabsTrigger>
+            <TabsTrigger className="flex-none px-3 py-1.5 text-xs sm:text-sm" value="past">
+              Past ({data.past.length})
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="upcoming" className="space-y-4">

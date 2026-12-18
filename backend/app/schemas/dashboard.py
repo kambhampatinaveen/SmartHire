@@ -3,6 +3,7 @@ from typing import Dict, List, Literal, Optional
 from uuid import UUID
 
 from app.schemas.common import CamelModel
+from app.schemas.settings import GmailConnectionOut
 
 
 class InterviewOut(CamelModel):
@@ -19,6 +20,10 @@ class InterviewOut(CamelModel):
     location_or_platform: str
     notes: Optional[str] = None
     status: Literal["upcoming", "completed", "cancelled"]
+    gmail_message_id: Optional[str] = None
+    gmail_thread_id: Optional[str] = None
+    rfc822_message_id: Optional[str] = None
+    gmail_thread_verified: bool = False
 
 
 class ActivityItemOut(CamelModel):
@@ -36,3 +41,5 @@ class DashboardSummaryOut(CamelModel):
     upcoming_interviews: List[InterviewOut]
     recent_activity: List[ActivityItemOut]
     pending_email_reviews: int
+    new_job_openings_count: int = 0
+    gmail_health: Optional[GmailConnectionOut] = None

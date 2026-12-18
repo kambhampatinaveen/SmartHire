@@ -32,6 +32,10 @@ class Interview(Base):
     reminder_24h_sent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     reminder_1h_sent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     google_calendar_event_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    gmail_message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    gmail_thread_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    rfc822_message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    gmail_thread_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False

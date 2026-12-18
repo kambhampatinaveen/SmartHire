@@ -14,6 +14,7 @@ import {
   User,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { OpenInGmailButton } from "@/components/common/OpenInGmailButton";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,10 @@ import {
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useApplication, useUpdateApplication } from "@/hooks/use-applications";
+import { useConnectedGmailEmail } from "@/hooks/use-settings";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { buildGmailMessageUrl, openGmailUrl } from "@/lib/gmail";
+import { cn } from "@/lib/utils";
 import { APPLICATION_STATUSES, type Application, type ApplicationStatus } from "@/types";
 
 interface ApplicationDetailsPanelProps {
@@ -57,6 +61,7 @@ export function ApplicationDetailsPanel({
     open && applicationId ? applicationId : undefined,
   );
   const updateMutation = useUpdateApplication();
+  const connectedGmailEmail = useConnectedGmailEmail();
 
   const [notesDraft, setNotesDraft] = useState("");
   const [notesSaved, setNotesSaved] = useState(false);
@@ -186,6 +191,14 @@ export function ApplicationDetailsPanel({
                 <Trash2 className="mr-1.5 size-3.5" aria-hidden="true" />
                 Delete
               </Button>
+
+              <OpenInGmailButton
+                rfc822MessageId={application.rfc822MessageId}
+                threadId={application.gmailThreadId}
+                threadVerified={application.gmailThreadVerified}
+                connectedEmail={connectedGmailEmail}
+                label={`Open latest ${application.company} email in Gmail`}
+              />
             </div>
 
             {/* Metadata */}
@@ -219,7 +232,7 @@ export function ApplicationDetailsPanel({
                   <a
                     href={application.jobUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 font-medium text-[#A4F4FD] hover:underline"
                   >
                     Open job posting
@@ -275,32 +288,58 @@ export function ApplicationDetailsPanel({
                 </p>
               ) : (
                 <div className="space-y-2.5">
-                  {application.relatedEmails.map((email) => (
-                    <div
-                      key={email.id}
-                      className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white">{email.subject}</p>
-                          <p className="text-[11px] text-white/50">
-                            <Mail className="mr-1 inline size-3" aria-hidden="true" />
-                            {email.from} · {formatDateTime(email.receivedAt)}
-                          </p>
-                        </div>
-                        {email.confidenceScore !== undefined ? (
-                          <Badge
-                            variant="outline"
-                            className="border-[#00d2ff]/35 bg-[#00d2ff]/10 text-[10px] text-[#A4F4FD]"
+                  {application.relatedEmails.map((email) => {
+                    const emailGmailUrl = buildGmailMessageUrl({
+                      rfc822MessageId: email.rfc822MessageId,
+                      threadId: email.gmailThreadId,
+                      threadVerified: email.gmailThreadVerified,
+                      connectedEmail: connectedGmailEmail,
+                    });
+                    return (
+                      <div
+                        key={email.id}
+                        onClick={emailGmailUrl ? () => openGmailUrl(emailGmailUrl) : undefined}
+                        className={cn(
+                          "rounded-xl border border-white/10 bg-white/[0.02] p-3.5",
+                          emailGmailUrl &&
+                            "cursor-pointer transition-colors hover:border-[#3D81E3]/45 hover:bg-white/[0.04]",
+                        )}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-white">{email.subject}</p>
+                            <p className="text-[11px] text-white/50">
+                              <Mail className="mr-1 inline size-3" aria-hidden="true" />
+                              {email.from} · {formatDateTime(email.receivedAt)}
+                            </p>
+                          </div>
+                          <div
+                            className="flex flex-wrap items-center gap-1.5"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <Sparkles className="mr-1 size-2.5" aria-hidden="true" />
-                            {Math.round(email.confidenceScore * 100)}%
-                          </Badge>
-                        ) : null}
+                            {email.confidenceScore !== undefined ? (
+                              <Badge
+                                variant="outline"
+                                className="border-[#00d2ff]/35 bg-[#00d2ff]/10 text-[10px] text-[#A4F4FD]"
+                              >
+                                <Sparkles className="mr-1 size-2.5" aria-hidden="true" />
+                                {Math.round(email.confidenceScore * 100)}%
+                              </Badge>
+                            ) : null}
+                            <OpenInGmailButton
+                              rfc822MessageId={email.rfc822MessageId}
+                              threadId={email.gmailThreadId}
+                              threadVerified={email.gmailThreadVerified}
+                              connectedEmail={connectedGmailEmail}
+                              label={`Open ${email.subject} in Gmail`}
+                              compact
+                            />
+                          </div>
+                        </div>
+                        <p className="mt-2 text-xs text-white/70">{email.snippet}</p>
                       </div>
-                      <p className="mt-2 text-xs text-white/70">{email.snippet}</p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -10,6 +10,7 @@ import { RegisterPage } from "@/components/pages/auth/RegisterPage";
 import { DashboardPage } from "@/components/pages/dashboard/DashboardPage";
 import { EmailReviewPage } from "@/components/pages/email-review/EmailReviewPage";
 import { InterviewsPage } from "@/components/pages/interviews/InterviewsPage";
+import { JobOpeningsPage } from "@/components/pages/job-openings/JobOpeningsPage";
 import { LandingPage } from "@/components/pages/landing/LandingPage";
 import { NotificationsPage } from "@/components/pages/notifications/NotificationsPage";
 import { SettingsPage } from "@/components/pages/settings/SettingsPage";
@@ -53,6 +54,7 @@ function AppRoutes() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/applications" element={<ApplicationsPage />} />
         <Route path="/applications/:id" element={<ApplicationDetailsPage />} />
+        <Route path="/job-openings" element={<JobOpeningsPage />} />
         <Route path="/interviews" element={<InterviewsPage />} />
         <Route path="/email-review" element={<EmailReviewPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />

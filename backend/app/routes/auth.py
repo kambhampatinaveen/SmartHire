@@ -10,6 +10,7 @@ from app.database import get_db
 from app.models.user import User
 from app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest, UserOut
 from app.services import auth_service
+from app.services.rate_limiter import enforce_rate_limit
 from app.services.security import clear_session_cookie, get_current_user, set_session_cookie
 
 logger = logging.getLogger(__name__)
@@ -17,12 +18,24 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return fwd or (request.client.host if request.client else "unknown")
+
+
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     payload: RegisterRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
+    await enforce_rate_limit(
+        f"auth:register:{_client_ip(request)}",
+        max_requests=10,
+        window_seconds=60,
+        detail="Too many registration attempts. Please try again in a minute.",
+    )
     user, token = await auth_service.register_user(db, payload)
     set_session_cookie(response, token)
     return AuthResponse(user=user)
@@ -31,9 +44,17 @@ async def register(
 @router.post("/login", response_model=AuthResponse)
 async def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
+    ip = _client_ip(request)
+    await enforce_rate_limit(
+        f"auth:login:{ip}:{payload.email.strip().lower()}",
+        max_requests=10,
+        window_seconds=60,
+        detail="Too many login attempts. Please wait a minute and try again.",
+    )
     user, token = await auth_service.login_user(db, payload)
     set_session_cookie(response, token)
     return AuthResponse(user=user)

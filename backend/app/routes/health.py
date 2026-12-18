@@ -21,7 +21,12 @@ async def health_check(db: AsyncSession = Depends(get_db)):
     except Exception as exc:
         db_status = f"error: {exc.__class__.__name__}"
 
-    client = aioredis.from_url(settings.redis_url, decode_responses=True)
+    client = aioredis.from_url(
+        settings.redis_url,
+        decode_responses=True,
+        socket_connect_timeout=0.4,
+        socket_timeout=0.5,
+    )
     try:
         await client.ping()
     except Exception as exc:

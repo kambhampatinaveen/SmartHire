@@ -1,13 +1,25 @@
 const DEFAULT_API_BASE = "http://localhost:8000/api/v1";
 const DEFAULT_WS_BASE = "ws://localhost:8000/api/v1";
 
+function resolveWsBaseUrl(rawWsBase?: string): string {
+  const cleaned = rawWsBase?.trim().replace(/\/+$/, "");
+  if (!cleaned) return DEFAULT_WS_BASE;
+  if (cleaned.startsWith("/")) {
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${proto}//${window.location.host}${cleaned}`;
+  }
+  return cleaned;
+}
+
 export const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, "") ||
   DEFAULT_API_BASE;
 
-export const WS_BASE_URL =
-  (import.meta.env.VITE_WS_BASE_URL as string | undefined)?.replace(/\/+$/, "") ||
-  DEFAULT_WS_BASE;
+export const API_ROOT_URL = API_BASE_URL.replace(/\/api\/v1$/, "/api");
+
+export const WS_BASE_URL = resolveWsBaseUrl(
+  import.meta.env.VITE_WS_BASE_URL as string | undefined,
+);
 
 export const AUTH_EXPIRED_EVENT = "smarthire:auth-expired";
 
@@ -23,22 +35,24 @@ export class ApiError extends Error {
 interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   skipAuthRedirect?: boolean;
+  useApiRoot?: boolean;
 }
 
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { body, headers, skipAuthRedirect = false, ...rest } = options;
+  const { body, headers, skipAuthRedirect = false, useApiRoot = false, ...rest } = options;
 
   const requestHeaders: Record<string, string> = {
     ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
     ...(headers as Record<string, string> | undefined),
   };
 
+  const baseUrl = useApiRoot ? API_ROOT_URL : API_BASE_URL;
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetch(`${baseUrl}${path}`, {
       ...rest,
       credentials: "include",
       headers: requestHeaders,

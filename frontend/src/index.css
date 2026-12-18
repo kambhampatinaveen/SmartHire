@@ -93,10 +93,12 @@
     background-color: #0c0c0c;
     color: #ffffff;
     scroll-behavior: smooth;
+    overflow-x: clip;
   }
   body {
     background-color: #0c0c0c;
     color: #ffffff;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -104,6 +106,15 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+}
+
+/* Hide scrollbars cleanly when horizontal scrolling is explicitly needed */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Liquid-Glass Surface */

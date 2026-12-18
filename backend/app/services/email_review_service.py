@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.activity import ActivityLog
@@ -11,6 +11,57 @@ from app.models.email import EmailDetection
 from app.models.interview import Interview
 from app.models.user import User
 from app.schemas.email_review import EmailDetectionEditRequest, EmailDetectionOut
+from app.services.notification_service import create_notification
+
+STATUS_RANK: dict[str, int] = {
+    "Applied": 1,
+    "Shortlisted": 2,
+    "Interview Scheduled": 3,
+    "Offered": 4,
+    "Rejected": 4,
+}
+
+
+def can_transition_status(current_status: str, next_status: str) -> bool:
+    """Prevent backwards status regressions (e.g., Offered -> Applied)."""
+    if current_status == next_status:
+        return True
+    if current_status == "Offered":
+        return False
+    if current_status == "Rejected":
+        return False
+    if next_status == "Rejected":
+        return True
+    return STATUS_RANK.get(next_status, 0) >= STATUS_RANK.get(current_status, 0)
+
+
+def _role_similarity(a: str, b: str) -> int:
+    tokens_a = {t for t in a.lower().split() if len(t) > 1}
+    tokens_b = {t for t in b.lower().split() if len(t) > 1}
+    return len(tokens_a & tokens_b)
+
+
+async def find_matching_application(
+    db: AsyncSession,
+    user_id: UUID,
+    company: str,
+    role: str,
+) -> Application | None:
+    res = await db.execute(
+        select(Application).where(
+            Application.user_id == user_id,
+            Application.company.ilike(company.strip()),
+        )
+    )
+    candidates = list(res.scalars().all())
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+
+    # Pick best role match among multiple applications at the same company
+    best = max(candidates, key=lambda app: _role_similarity(app.role, role))
+    return best
 
 
 async def list_email_detections(
@@ -30,9 +81,19 @@ async def apply_detection_to_application(
     user_id: UUID,
     detection: EmailDetection,
     decision: str,
-) -> None:
-    now = datetime.now(timezone.utc)
+    allow_downgrade: bool = False,
+) -> bool:
+    """
+    Apply email detection to matched or new application.
+    Uses email `received_at` for timeline dates and ensures out-of-order backfill emails
+    do not overwrite statuses set by newer emails for the same application.
+    Returns True if status changed or app created.
+    """
+    event_time = detection.received_at or datetime.now(timezone.utc)
+    if event_time.tzinfo is None:
+        event_time = event_time.replace(tzinfo=timezone.utc)
     app: Application | None = None
+    created_new = False
 
     if detection.application_id:
         res = await db.execute(
@@ -44,13 +105,9 @@ async def apply_detection_to_application(
         app = res.scalar_one_or_none()
 
     if not app:
-        res = await db.execute(
-            select(Application).where(
-                Application.user_id == user_id,
-                Application.company.ilike(detection.company),
-            )
+        app = await find_matching_application(
+            db, user_id, detection.company, detection.role
         )
-        app = res.scalar_one_or_none()
 
     if not app:
         app = Application(
@@ -60,29 +117,90 @@ async def apply_detection_to_application(
             location="Remote",
             work_mode="Remote",
             status=detection.detected_status,
-            applied_date=now.date(),
-            notes=f"Created from AI email review ({detection.subject}).",
+            source="gmail",
+            applied_date=event_time.date(),
+            gmail_account_email=detection.gmail_account_email,
+            gmail_message_id=detection.gmail_message_id,
+            gmail_thread_id=detection.gmail_thread_id,
+            rfc822_message_id=detection.rfc822_message_id,
+            gmail_thread_verified=detection.gmail_thread_verified,
+            notes=f"Created automatically from Gmail ({detection.subject}).",
+            created_at=event_time,
+            updated_at=event_time,
         )
         db.add(app)
         await db.flush()
+        created_new = True
 
     detection.application_id = app.id
-    app.status = detection.detected_status
-    app.updated_at = now
+    previous_status = app.status
+
+    # Latest-email-wins guard: during backfill (newest first), older emails must not overwrite newer email state
+    latest_email_ts = (
+        await db.execute(
+            select(func.max(EmailDetection.received_at)).where(
+                EmailDetection.user_id == user_id,
+                EmailDetection.application_id == app.id,
+                EmailDetection.id != detection.id,
+                EmailDetection.decision.in_(("confirmed", "edited")),
+            )
+        )
+    ).scalar_one_or_none()
+    if latest_email_ts is not None and latest_email_ts.tzinfo is None:
+        latest_email_ts = latest_email_ts.replace(tzinfo=timezone.utc)
+
+    is_newer_or_latest = latest_email_ts is None or event_time >= latest_email_ts
+
+    if (is_newer_or_latest or not app.rfc822_message_id) and (
+        detection.rfc822_message_id or detection.gmail_thread_id
+    ):
+        app.gmail_message_id = detection.gmail_message_id
+        app.gmail_thread_id = detection.gmail_thread_id
+        if detection.rfc822_message_id:
+            app.rfc822_message_id = detection.rfc822_message_id
+        if detection.gmail_thread_verified:
+            app.gmail_thread_verified = True
+
+    should_update_status = created_new or (
+        is_newer_or_latest
+        and (allow_downgrade or can_transition_status(previous_status, detection.detected_status))
+    )
+
+    if should_update_status:
+        app.status = detection.detected_status
+        existing_updated = (
+            app.updated_at.replace(tzinfo=timezone.utc)
+            if app.updated_at and app.updated_at.tzinfo is None
+            else app.updated_at
+        )
+        app.updated_at = max(existing_updated, event_time) if existing_updated else event_time
+        timeline_title = (
+            f"Application created from Gmail ({detection.detected_status})"
+            if created_new
+            else f"AI update {decision}: {detection.detected_status}"
+        )
+    else:
+        timeline_title = (
+            f"Historical email logged ({detection.detected_status}; kept {previous_status})"
+        )
 
     db.add(
         ApplicationTimelineEvent(
             application_id=app.id,
             user_id=user_id,
-            title=f"AI update {decision}: {detection.detected_status}",
+            title=timeline_title,
             description=detection.ai_summary,
-            status=detection.detected_status,
+            status=detection.detected_status if not created_new else app.status,
             source="ai_email",
-            occurred_at=now,
+            occurred_at=event_time,
         )
     )
 
-    if detection.detected_status == "Interview Scheduled" and detection.extracted_interview_at:
+    if (
+        should_update_status
+        and detection.detected_status == "Interview Scheduled"
+        and detection.extracted_interview_at
+    ):
         existing_iv = await db.execute(
             select(Interview).where(
                 Interview.application_id == app.id,
@@ -103,20 +221,27 @@ async def apply_detection_to_application(
                     format="Video Call",
                     location_or_platform="Video Link in Email",
                     notes=detection.ai_summary,
+                    gmail_message_id=detection.gmail_message_id,
+                    gmail_thread_id=detection.gmail_thread_id,
+                    rfc822_message_id=detection.rfc822_message_id,
+                    gmail_thread_verified=detection.gmail_thread_verified,
                     status="upcoming",
                 )
             )
 
-    db.add(
-        ActivityLog(
-            user_id=user_id,
-            application_id=app.id,
-            title=f"{app.company} updated to {detection.detected_status}",
-            description=f"Email detection {decision} ({round(detection.confidence_score * 100)}% confidence).",
-            type="email_detected",
-            timestamp=now,
+    if should_update_status:
+        db.add(
+            ActivityLog(
+                user_id=user_id,
+                application_id=app.id,
+                title=f"{app.company} updated to {app.status}",
+                description=f"Email detection {decision} ({round(detection.confidence_score * 100)}% confidence).",
+                type="email_detected",
+                timestamp=event_time,
+            )
         )
-    )
+
+    return created_new or (should_update_status and previous_status != app.status)
 
 
 async def confirm_detection(
@@ -134,7 +259,23 @@ async def confirm_detection(
 
     item.decision = "confirmed"
     item.reviewed_at = datetime.now(timezone.utc)
-    await apply_detection_to_application(db, user.id, item, "confirmed")
+    status_changed = await apply_detection_to_application(
+        db, user.id, item, "confirmed", allow_downgrade=True
+    )
+    if status_changed and item.application_id:
+        await create_notification(
+            db=db,
+            user_id=user.id,
+            title=f"{item.company}: updated to {item.detected_status}",
+            message=f"Confirmed AI detection: {item.ai_summary}",
+            category="ai_update",
+            link_to=f"/applications/{item.application_id}",
+            gmail_message_id=item.gmail_message_id,
+            gmail_thread_id=item.gmail_thread_id,
+            rfc822_message_id=item.rfc822_message_id,
+            gmail_thread_verified=item.gmail_thread_verified,
+            commit=False,
+        )
     await db.commit()
     await db.refresh(item)
     return EmailDetectionOut.model_validate(item)
@@ -164,7 +305,21 @@ async def edit_detection(
     item.decision = "edited"
     item.reviewed_at = datetime.now(timezone.utc)
 
-    await apply_detection_to_application(db, user.id, item, "edited")
+    await apply_detection_to_application(db, user.id, item, "edited", allow_downgrade=True)
+    if item.application_id:
+        await create_notification(
+            db=db,
+            user_id=user.id,
+            title=f"{item.company}: updated to {item.detected_status}",
+            message=f"Updated after Email Review: {item.ai_summary}",
+            category="ai_update",
+            link_to=f"/applications/{item.application_id}",
+            gmail_message_id=item.gmail_message_id,
+            gmail_thread_id=item.gmail_thread_id,
+            rfc822_message_id=item.rfc822_message_id,
+            gmail_thread_verified=item.gmail_thread_verified,
+            commit=False,
+        )
     await db.commit()
     await db.refresh(item)
     return EmailDetectionOut.model_validate(item)

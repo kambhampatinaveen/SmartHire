@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   Bell,
   CalendarClock,
+  CalendarPlus,
   CheckCheck,
   Clock,
   MailCheck,
@@ -13,6 +14,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { LiquidGlassCard } from "@/components/common/LiquidGlassCard";
 import { LoadingState } from "@/components/common/LoadingState";
+import { OpenInGmailButton } from "@/components/common/OpenInGmailButton";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,8 +27,11 @@ import {
   useToggleNotificationRead,
   useUnreadNotificationCount,
 } from "@/hooks/use-notifications";
+import { useConnectedGmailEmail } from "@/hooks/use-settings";
 import { formatRelativeTime } from "@/lib/format";
+import { buildGmailMessageUrl, openGmailUrl } from "@/lib/gmail";
 import { cn } from "@/lib/utils";
+import { getInterviewCalendarUrl } from "@/services/interviews.service";
 import type { NotificationItem } from "@/types";
 
 const CATEGORY_META: Record<
@@ -47,6 +52,7 @@ export function NotificationsPage() {
   const { connected: wsConnected } = useNotificationsWebSocket(isAuthenticated);
   const toggleMutation = useToggleNotificationRead();
   const markAllMutation = useMarkAllNotificationsRead();
+  const connectedGmailEmail = useConnectedGmailEmail();
 
   return (
     <div className="space-y-6">
@@ -86,10 +92,16 @@ export function NotificationsPage() {
         value={filter}
         onValueChange={(v) => setFilter(v as "all" | "unread" | "read")}
       >
-        <TabsList className="border border-white/10 bg-white/[0.03]">
-          <TabsTrigger value="all">All</TabsTrigger>
-          <TabsTrigger value="unread">Unread ({unreadCount})</TabsTrigger>
-          <TabsTrigger value="read">Read</TabsTrigger>
+        <TabsList className="h-auto w-fit max-w-full flex-wrap justify-start gap-1 border border-white/10 bg-white/[0.03] p-1">
+          <TabsTrigger className="flex-none px-3 py-1.5 text-xs sm:text-sm" value="all">
+            All
+          </TabsTrigger>
+          <TabsTrigger className="flex-none px-3 py-1.5 text-xs sm:text-sm" value="unread">
+            Unread ({unreadCount})
+          </TabsTrigger>
+          <TabsTrigger className="flex-none px-3 py-1.5 text-xs sm:text-sm" value="read">
+            Read
+          </TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -115,13 +127,21 @@ export function NotificationsPage() {
           {notifications.map((item) => {
             const meta = CATEGORY_META[item.category];
             const Icon = meta.icon;
+            const gmailUrl = buildGmailMessageUrl({
+              rfc822MessageId: item.rfc822MessageId,
+              threadId: item.gmailThreadId,
+              threadVerified: item.gmailThreadVerified,
+              connectedEmail: connectedGmailEmail,
+            });
 
             return (
               <LiquidGlassCard
                 key={item.id}
+                onClick={gmailUrl ? () => openGmailUrl(gmailUrl) : undefined}
                 className={cn(
                   "p-4 transition-colors",
                   !item.read && "bg-[#3D81E3]/[0.08]",
+                  gmailUrl && "cursor-pointer hover:border-[#3D81E3]/45",
                 )}
               >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -158,28 +178,65 @@ export function NotificationsPage() {
                       </div>
                       <p className="text-sm text-white/60">{item.message}</p>
                       {item.linkTo ? (
-                        <Link
-                          to={item.linkTo}
-                          className="inline-block pt-0.5 text-xs font-medium text-[#A4F4FD] hover:underline"
+                        <div
+                          className="flex flex-wrap items-center gap-4 pt-0.5"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          Open related page →
-                        </Link>
+                          <Link
+                            to={item.linkTo.split("?")[0] || item.linkTo}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-block text-xs font-medium text-[#A4F4FD] hover:underline"
+                          >
+                            Open related page →
+                          </Link>
+                          {item.linkTo.startsWith("/interviews?calendar=") ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const interviewId = item.linkTo?.split("calendar=")[1];
+                                if (!interviewId) return;
+                                void getInterviewCalendarUrl(interviewId).then((url) => {
+                                  window.open(url, "_blank", "noopener,noreferrer");
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-[#00d2ff] hover:underline"
+                            >
+                              <CalendarPlus className="size-3.5" aria-hidden="true" />
+                              Add to Google Calendar
+                            </button>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
                   </div>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0 border-white/15 bg-white/[0.03] text-white hover:bg-white/10"
-                    disabled={toggleMutation.isPending}
-                    onClick={() =>
-                      toggleMutation.mutate({ id: item.id, read: !item.read })
-                    }
+                  <div
+                    className="flex shrink-0 flex-wrap items-center gap-2"
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    {item.read ? "Mark unread" : "Mark read"}
-                  </Button>
+                    <OpenInGmailButton
+                      rfc822MessageId={item.rfc822MessageId}
+                      threadId={item.gmailThreadId}
+                      threadVerified={item.gmailThreadVerified}
+                      connectedEmail={connectedGmailEmail}
+                      label={`Open email for ${item.title} in Gmail`}
+                      compact
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-[44px] shrink-0 border-white/15 bg-white/[0.03] text-white hover:bg-white/10 sm:min-h-0"
+                      disabled={toggleMutation.isPending}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMutation.mutate({ id: item.id, read: !item.read });
+                      }}
+                    >
+                      {item.read ? "Mark unread" : "Mark read"}
+                    </Button>
+                  </div>
                 </div>
               </LiquidGlassCard>
             );

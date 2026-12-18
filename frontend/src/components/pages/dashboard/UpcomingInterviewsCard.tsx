@@ -63,7 +63,7 @@ export function UpcomingInterviewsCard({ interviews }: UpcomingInterviewsCardPro
                 size="sm"
                 className="shrink-0 border-white/15 bg-white/[0.03] text-white hover:bg-white/10"
               >
-                <a href={buildGoogleCalendarUrl(iv)} target="_blank" rel="noreferrer">
+                <a href={buildGoogleCalendarUrl(iv)} target="_blank" rel="noopener noreferrer">
                   <CalendarPlus className="mr-1.5 size-3.5" aria-hidden="true" />
                   Add to Google Calendar
                 </a>

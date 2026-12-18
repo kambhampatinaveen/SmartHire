@@ -64,6 +64,10 @@ export interface RelatedEmail {
   receivedAt: string;
   detectedStatus?: ApplicationStatus;
   confidenceScore?: number;
+  gmailMessageId?: string | null;
+  gmailThreadId?: string | null;
+  rfc822MessageId?: string | null;
+  gmailThreadVerified?: boolean;
 }
 
 export interface Application {
@@ -79,6 +83,11 @@ export interface Application {
   jobUrl?: string;
   recruiterName?: string;
   recruiterEmail?: string;
+  source?: string;
+  gmailMessageId?: string | null;
+  gmailThreadId?: string | null;
+  rfc822MessageId?: string | null;
+  gmailThreadVerified?: boolean;
   notes: string;
   timeline: ApplicationTimelineEvent[];
   relatedEmails: RelatedEmail[];
@@ -114,6 +123,10 @@ export interface Interview {
   locationOrPlatform: string;
   notes?: string;
   status: "upcoming" | "completed" | "cancelled";
+  gmailMessageId?: string | null;
+  gmailThreadId?: string | null;
+  rfc822MessageId?: string | null;
+  gmailThreadVerified?: boolean;
 }
 
 export interface NotificationItem {
@@ -124,6 +137,10 @@ export interface NotificationItem {
   read: boolean;
   createdAt: string;
   linkTo?: string;
+  gmailMessageId?: string | null;
+  gmailThreadId?: string | null;
+  rfc822MessageId?: string | null;
+  gmailThreadVerified?: boolean;
 }
 
 export type EmailReviewDecision = "pending" | "confirmed" | "edited" | "rejected";
@@ -143,6 +160,10 @@ export interface EmailDetection {
   extractedInterviewAt?: string;
   aiSummary: string;
   decision: EmailReviewDecision;
+  gmailMessageId?: string | null;
+  gmailThreadId?: string | null;
+  rfc822MessageId?: string | null;
+  gmailThreadVerified?: boolean;
 }
 
 export interface ActivityItem {
@@ -160,11 +181,64 @@ export interface DashboardSummary {
   upcomingInterviews: Interview[];
   recentActivity: ActivityItem[];
   pendingEmailReviews: number;
+  newJobOpeningsCount?: number;
+  gmailHealth?: GmailConnection | null;
 }
 
 export interface GmailConnection {
   connected: boolean;
+  connectionStatus?: "connected" | "needs_reconnect" | "revoked" | "disconnected";
   email: string | null;
+  previousEmail?: string | null;
+  scopes?: string | null;
   lastSyncedAt: string | null;
   autoScanEnabled: boolean;
+  privacyConsentedAt?: string | null;
+  backfillStatus?:
+    | "not_started"
+    | "running"
+    | "paused_rate_limit"
+    | "completed"
+    | "failed"
+    | "needs_reconnect";
+  backfillTotalEstimate?: number;
+  backfillScannedCount?: number;
+  backfillFoundCount?: number;
+  backfillStartedAt?: string | null;
+  backfillCompletedAt?: string | null;
+  backfillLastHeartbeat?: string | null;
+  rateLimitResetAt?: string | null;
+  lastErrorCode?: string | null;
+  lastError?: string | null;
+}
+
+export type JobOpeningSource = "linkedin" | "naukri" | "unstop" | "other";
+export type JobOpeningStatus = "new" | "saved" | "dismissed" | "applied";
+
+export interface JobOpening {
+  id: string;
+  source: JobOpeningSource;
+  title: string;
+  company: string;
+  location?: string | null;
+  applyUrl: string;
+  postedAt?: string | null;
+  deadlineAt?: string | null;
+  confidenceScore: number;
+  status: JobOpeningStatus;
+  applicationId?: string | null;
+  gmailMessageId?: string | null;
+  gmailThreadId?: string | null;
+  rfc822MessageId?: string | null;
+  gmailThreadVerified?: boolean;
+  createdAt: string;
+}
+
+export interface DataDeletionResult {
+  disconnected: boolean;
+  deletedProcessedEmails: number;
+  deletedDetections: number;
+  deletedJobOpenings: number;
+  deletedGmailApplications: number;
+  deletedNotifications: number;
 }

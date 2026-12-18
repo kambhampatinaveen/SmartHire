@@ -85,18 +85,27 @@ class NotificationWSManager:
 ws_manager = NotificationWSManager()
 
 
-async def publish_notification_event(user_id: UUID, notification_payload: dict) -> None:
+async def publish_ws_event(user_id: UUID | str, event_payload: dict) -> None:
     settings = get_settings()
+    client = aioredis.from_url(
+        settings.redis_url,
+        decode_responses=True,
+        socket_connect_timeout=0.3,
+        socket_timeout=0.5,
+    )
+    try:
+        await client.publish(NOTIFICATION_CHANNEL, json.dumps(event_payload, default=str))
+    except Exception:
+        # Fallback to direct in-process delivery if Redis Pub/Sub is temporarily unavailable
+        await ws_manager.send_to_user(str(user_id), event_payload)
+    finally:
+        await client.aclose()
+
+
+async def publish_notification_event(user_id: UUID | str, notification_payload: dict) -> None:
     event = {
         "type": "notification",
         "userId": str(user_id),
         "notification": notification_payload,
     }
-    client = aioredis.from_url(settings.redis_url, decode_responses=True)
-    try:
-        await client.publish(NOTIFICATION_CHANNEL, json.dumps(event, default=str))
-    except Exception:
-        # Fallback to direct in-process delivery if Redis Pub/Sub is temporarily unavailable
-        await ws_manager.send_to_user(str(user_id), event)
-    finally:
-        await client.aclose()
+    await publish_ws_event(user_id, event)

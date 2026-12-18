@@ -71,6 +71,9 @@ export function useNotificationsWebSocket(enabled: boolean) {
         void queryClient.invalidateQueries({ queryKey: NOTIFICATION_KEYS.all });
         void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
         void queryClient.invalidateQueries({ queryKey: ["email-reviews"] });
+        void queryClient.invalidateQueries({ queryKey: ["job-openings"] });
+        void queryClient.invalidateQueries({ queryKey: ["applications"] });
+        void queryClient.invalidateQueries({ queryKey: ["settings"] });
       };
 
       socket.onclose = () => {

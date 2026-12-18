@@ -58,6 +58,10 @@ async def create_interview(
         interviewer=payload.interviewer.strip() if payload.interviewer else None,
         location_or_platform=payload.location_or_platform.strip(),
         notes=payload.notes.strip() if payload.notes else None,
+        gmail_message_id=app.gmail_message_id,
+        gmail_thread_id=app.gmail_thread_id,
+        rfc822_message_id=app.rfc822_message_id,
+        gmail_thread_verified=app.gmail_thread_verified,
         status="upcoming",
     )
     db.add(interview)

@@ -36,6 +36,10 @@ class RelatedEmailOut(CamelModel):
     received_at: datetime
     detected_status: Optional[ApplicationStatus] = None
     confidence_score: Optional[float] = None
+    gmail_message_id: Optional[str] = None
+    gmail_thread_id: Optional[str] = None
+    rfc822_message_id: Optional[str] = None
+    gmail_thread_verified: bool = False
 
 
 class ApplicationCreate(CamelModel):
@@ -73,12 +77,17 @@ class ApplicationOut(CamelModel):
     location: str
     work_mode: str
     status: ApplicationStatus
+    source: str = "manual"
     applied_date: date
     updated_at: datetime
     salary_range: Optional[str] = None
     job_url: Optional[str] = None
     recruiter_name: Optional[str] = None
     recruiter_email: Optional[str] = None
+    gmail_message_id: Optional[str] = None
+    gmail_thread_id: Optional[str] = None
+    rfc822_message_id: Optional[str] = None
+    gmail_thread_verified: bool = False
     notes: str
     timeline: List[TimelineEventOut] = Field(default_factory=list)
     related_emails: List[RelatedEmailOut] = Field(default_factory=list)

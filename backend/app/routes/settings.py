@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.user import User
 from app.schemas.auth import UserOut
-from app.schemas.settings import ProfileUpdateRequest, SettingsOut
+from app.schemas.settings import DataDeletionOut, ProfileUpdateRequest, SettingsOut
 from app.services import settings_service
 from app.services.security import get_current_user
 
@@ -26,3 +26,11 @@ async def update_profile_endpoint(
     db: AsyncSession = Depends(get_db),
 ):
     return await settings_service.update_profile(db, current_user, payload)
+
+
+@router.delete("/my-data", response_model=DataDeletionOut)
+async def delete_my_data_endpoint(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await settings_service.delete_user_synced_data(db, current_user)

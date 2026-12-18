@@ -6,6 +6,25 @@ from pydantic import BaseModel, Field
 
 from app.schemas.application import ApplicationStatus
 from app.schemas.common import CamelModel
+from app.schemas.job_opening import JobOpeningItemAI
+
+ClassifierStatusSlug = Literal[
+    "applied",
+    "shortlisted",
+    "interview_scheduled",
+    "offered",
+    "rejected",
+    "other",
+]
+
+SLUG_TO_APP_STATUS: dict[str, ApplicationStatus] = {
+    "applied": "Applied",
+    "shortlisted": "Shortlisted",
+    "interview_scheduled": "Interview Scheduled",
+    "offered": "Offered",
+    "rejected": "Rejected",
+    "other": "Applied",
+}
 
 
 class EmailDetectionOut(CamelModel):
@@ -23,6 +42,10 @@ class EmailDetectionOut(CamelModel):
     extracted_interview_at: Optional[datetime] = None
     ai_summary: str
     decision: Literal["pending", "confirmed", "edited", "rejected"]
+    gmail_message_id: Optional[str] = None
+    gmail_thread_id: Optional[str] = None
+    rfc822_message_id: Optional[str] = None
+    gmail_thread_verified: bool = False
 
 
 class EmailDetectionEditRequest(CamelModel):
@@ -34,10 +57,15 @@ class EmailDetectionEditRequest(CamelModel):
 
 
 class GroqClassificationResult(BaseModel):
-    is_recruitment_email: bool
-    company: Optional[str] = None
-    role: Optional[str] = None
-    detected_status: ApplicationStatus = "Applied"
-    confidence_score: float = Field(ge=0.0, le=1.0)
-    extracted_interview_at: Optional[str] = None
-    summary: str = Field(default="Recruitment email detected.", max_length=400)
+    is_job_related: bool
+    result_type: Literal["application_update", "job_opening"] = "application_update"
+    company_name: Optional[str] = None
+    job_role: Optional[str] = None
+    status: ClassifierStatusSlug = "other"
+    interview_date: Optional[str] = None
+    confidence: float = Field(ge=0.0, le=1.0)
+    reason: str = Field(default="Recruitment email classification.", max_length=400)
+    job_openings: list[JobOpeningItemAI] = Field(default_factory=list)
+
+    def to_application_status(self) -> ApplicationStatus:
+        return SLUG_TO_APP_STATUS.get(self.status, "Applied")

@@ -7,6 +7,7 @@ import {
   useUnreadNotificationCount,
 } from "@/hooks/use-notifications";
 import { cn } from "@/lib/utils";
+import { MobileBottomNav } from "./MobileBottomNav";
 import { SidebarNav } from "./SidebarNav";
 import { TopNavbar } from "./TopNavbar";
 
@@ -65,13 +66,18 @@ export function AppLayout() {
             unreadCount={unreadCount}
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
           />
-          <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8">
+          <main
+            id="main-content"
+            className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 md:pb-6 lg:p-8"
+          >
             <div className="mx-auto max-w-6xl">
               <Outlet />
             </div>
           </main>
         </div>
       </div>
+
+      <MobileBottomNav unreadCount={unreadCount} />
     </div>
   );
 }

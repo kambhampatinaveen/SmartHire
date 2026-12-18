@@ -11,7 +11,22 @@ export function useSettings() {
   return useQuery({
     queryKey: SETTINGS_KEYS.all,
     queryFn: () => settingsService.getSettings(),
+    staleTime: 60_000,
+    refetchInterval: (query) => {
+      const gmail = query.state.data?.gmail;
+      if (gmail?.backfillStatus === "running") return 4000;
+      if (gmail?.backfillStatus === "paused_rate_limit" && gmail.rateLimitResetAt) {
+        const ms = new Date(gmail.rateLimitResetAt).getTime() - Date.now();
+        if (ms > 0 && ms <= 5 * 60_000) return 15_000;
+      }
+      return false;
+    },
   });
+}
+
+export function useConnectedGmailEmail(): string | null {
+  const { data } = useSettings();
+  return data?.gmail?.connected ? (data.gmail.email ?? null) : null;
 }
 
 export function useUpdateProfile() {
@@ -28,9 +43,46 @@ export function useUpdateProfile() {
 
 export function useConnectGmail() {
   return useMutation({
-    mutationFn: () => settingsService.getGmailAuthUrl(),
+    mutationFn: (consent: boolean = false) => settingsService.getGmailAuthUrl(consent),
     onSuccess: ({ authUrl }) => {
       window.location.assign(authUrl);
+    },
+  });
+}
+
+export function useRecordGmailConsent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => settingsService.recordGmailConsent(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: SETTINGS_KEYS.all });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+}
+
+export function useRescanGmail() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => settingsService.rescanGmail(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: SETTINGS_KEYS.all });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+}
+
+export function useDeleteMyData() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => settingsService.deleteMySyncedData(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: SETTINGS_KEYS.all });
+      void queryClient.invalidateQueries({ queryKey: ["email-reviews"] });
+      void queryClient.invalidateQueries({ queryKey: ["job-openings"] });
+      void queryClient.invalidateQueries({ queryKey: ["applications"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
 }
@@ -38,9 +90,16 @@ export function useConnectGmail() {
 export function useDisconnectGmail() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => settingsService.disconnectGmail(),
-    onSuccess: () => {
+    mutationFn: (purgeData: boolean = false) => settingsService.disconnectGmail(purgeData),
+    onSuccess: (_data, purgeData) => {
       void queryClient.invalidateQueries({ queryKey: SETTINGS_KEYS.all });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      if (purgeData) {
+        void queryClient.invalidateQueries({ queryKey: ["email-reviews"] });
+        void queryClient.invalidateQueries({ queryKey: ["job-openings"] });
+        void queryClient.invalidateQueries({ queryKey: ["applications"] });
+        void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      }
     },
   });
 }

@@ -36,5 +36,9 @@ class User(Base):
     gmail_connection = relationship(
         "GmailConnection", back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
+    gmail_sync_states = relationship(
+        "GmailSyncState", back_populates="user", cascade="all, delete-orphan"
+    )
     processed_emails = relationship("ProcessedEmail", back_populates="user", cascade="all, delete-orphan")
     email_detections = relationship("EmailDetection", back_populates="user", cascade="all, delete-orphan")
+    job_openings = relationship("JobOpening", back_populates="user", cascade="all, delete-orphan")

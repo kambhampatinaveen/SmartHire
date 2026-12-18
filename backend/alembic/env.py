@@ -1,5 +1,4 @@
 import asyncio
-import ssl
 from logging.config import fileConfig
 
 from alembic import context
@@ -8,7 +7,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app import models  # noqa: F401
-from app.config import get_settings, normalize_async_database_url
+from app.config import build_db_ssl_context, get_settings, normalize_async_database_url
 from app.database import Base
 
 config = context.config
@@ -17,7 +16,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 settings = get_settings()
-normalized_url, use_ssl = normalize_async_database_url(settings.database_url)
+normalized_url, _ = normalize_async_database_url(settings.database_url)
 config.set_main_option("sqlalchemy.url", normalized_url)
 
 target_metadata = Base.metadata
@@ -43,11 +42,9 @@ def do_run_migrations(connection: Connection) -> None:
 
 async def run_async_migrations() -> None:
     connect_args: dict = {}
-    if use_ssl:
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        connect_args["ssl"] = ctx
+    ssl_ctx = build_db_ssl_context(settings.database_url, settings.database_ssl_root_cert)
+    if ssl_ctx is not None:
+        connect_args["ssl"] = ssl_ctx
 
     connectable = async_engine_from_config(
         config.get_section(config.config_ini_section, {}),

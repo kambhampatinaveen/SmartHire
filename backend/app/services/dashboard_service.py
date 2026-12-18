@@ -5,8 +5,10 @@ from app.models.activity import ActivityLog
 from app.models.application import Application
 from app.models.email import EmailDetection
 from app.models.interview import Interview
+from app.models.job_opening import JobOpening
 from app.models.user import User
 from app.schemas.dashboard import ActivityItemOut, DashboardSummaryOut, InterviewOut
+from app.services.gmail_service import get_connection_status
 
 ALL_STATUSES = [
     "Applied",
@@ -54,10 +56,21 @@ async def get_dashboard_summary(db: AsyncSession, user: User) -> DashboardSummar
     )
     pending_email_reviews = pending_count_row.scalar_one() or 0
 
+    job_count_row = await db.execute(
+        select(func.count(JobOpening.id)).where(
+            JobOpening.user_id == user.id,
+            JobOpening.status == "new",
+        )
+    )
+    new_job_openings_count = job_count_row.scalar_one() or 0
+    gmail_health = await get_connection_status(db, user)
+
     return DashboardSummaryOut(
         total_applications=total,
         counts_by_status=counts_by_status,
         upcoming_interviews=upcoming_interviews,
         recent_activity=recent_activity,
         pending_email_reviews=pending_email_reviews,
+        new_job_openings_count=new_job_openings_count,
+        gmail_health=gmail_health,
     )

@@ -157,7 +157,7 @@ export function LoginPage() {
                     type={showPassword ? "text" : "password"}
                     autoComplete="current-password"
                     placeholder="Enter your password"
-                    className="border-white/10 bg-white/[0.03] pr-10 text-white placeholder:text-white/35"
+                    className="h-11 border-white/10 bg-white/[0.03] pr-11 text-white placeholder:text-white/35 sm:h-10"
                     aria-invalid={Boolean(errors.password)}
                     aria-describedby={errors.password ? "login-password-error" : undefined}
                     {...register("password")}
@@ -166,7 +166,7 @@ export function LoginPage() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="absolute top-0 right-0 h-full px-3 hover:bg-transparent"
+                    className="min-w-[44px] absolute top-0 right-0 h-full px-3 hover:bg-transparent"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? "Hide password" : "Show password"}
                   >

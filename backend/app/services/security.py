@@ -97,8 +97,12 @@ def _get_fernet() -> Fernet:
     if raw_key and raw_key != "change-me-generate-with-fernet":
         try:
             return Fernet(raw_key.encode("utf-8"))
-        except Exception:
-            pass
+        except Exception as exc:
+            raise RuntimeError("Invalid TOKEN_ENCRYPTION_KEY configured in environment.") from exc
+    if settings.environment.lower() != "development":
+        raise RuntimeError(
+            "TOKEN_ENCRYPTION_KEY must be explicitly configured outside development."
+        )
     digest = hashlib.sha256(settings.jwt_secret_key.encode("utf-8")).digest()
     return Fernet(base64.urlsafe_b64encode(digest))
 
